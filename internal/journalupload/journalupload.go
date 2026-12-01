@@ -78,8 +78,10 @@ func ApplyLogServer(desired string) error {
 }
 
 // Both client-cert settings must be disabled together or journal-upload rejects startup.
+// Servers are verified against the system CA bundle; a drop-in in
+// /etc/systemd/journal-upload.conf.d can point TrustedCertificateFile at a private CA.
 func buildConfig(url string) string {
-	return fmt.Sprintf("[Upload]\nURL=%s\nServerKeyFile=-\nServerCertificateFile=-\nTrustedCertificateFile=-\n", url)
+	return fmt.Sprintf("[Upload]\nURL=%s\nServerKeyFile=-\nServerCertificateFile=-\nTrustedCertificateFile=/etc/ssl/certs/ca-certificates.crt\n", url)
 }
 
 func writeConfigContent(content string) error {
