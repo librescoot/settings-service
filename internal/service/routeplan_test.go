@@ -36,7 +36,7 @@ func TestRoutePlanBootUsesSettingsFileDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ipc.Close()
+	_ = ipc.Close()
 	svc.Close()
 	reloaded, err := New(mr.Addr(), "")
 	if err != nil {

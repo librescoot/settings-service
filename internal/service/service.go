@@ -561,7 +561,9 @@ func (s *SettingsService) Close() {
 		s.destServer.Stop()
 	}
 	if s.ipcClient != nil {
-		s.ipcClient.Close()
+		if err := s.ipcClient.Close(); err != nil {
+			log.Printf("Error closing RPC client: %v", err)
+		}
 	}
 	s.cancel()
 	s.redisClient.Close()

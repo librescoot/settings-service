@@ -31,7 +31,7 @@ func startServer(t *testing.T) (*miniredis.Miniredis, *redis_ipc.Client) {
 	server := NewServer(ipc)
 	server.Start()
 	t.Cleanup(server.Stop)
-	t.Cleanup(func() { ipc.Close() })
+	t.Cleanup(func() { _ = ipc.Close() })
 	return mr, ipc
 }
 
@@ -87,7 +87,9 @@ func TestSaveAllocatesSlotsAndAssignsUUIDs(t *testing.T) {
 	}
 
 	// An update preserves the record's creation timestamp.
-	ipc.HSet(settingsHash, "dashboard.saved-locations.0.created-at", "2020-01-01T00:00:00Z")
+	if err := ipc.HSet(settingsHash, "dashboard.saved-locations.0.created-at", "2020-01-01T00:00:00Z"); err != nil {
+		t.Fatalf("HSet: %v", err)
+	}
 	callSave(t, ipc, SaveRequest{ID: &id, Latitude: 52.52, Longitude: 13.42, Label: "Home"})
 	created, err := ipc.HGet(settingsHash, "dashboard.saved-locations.0.created-at")
 	if err != nil {
@@ -115,10 +117,10 @@ func TestSaveRejectsMalformedRequests(t *testing.T) {
 func TestDeleteClearsWholeRecordAndPrunesItem(t *testing.T) {
 	mr, ipc := startServer(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	t.Cleanup(func() { rdb.Close() })
+	t.Cleanup(func() { _ = rdb.Close() })
 
 	sub := rdb.Subscribe(context.Background(), settingsChannel)
-	t.Cleanup(func() { sub.Close() })
+	t.Cleanup(func() { _ = sub.Close() })
 	if _, err := sub.Receive(context.Background()); err != nil {
 		t.Fatalf("subscribe: %v", err)
 	}
@@ -126,10 +128,16 @@ func TestDeleteClearsWholeRecordAndPrunesItem(t *testing.T) {
 	resp := callSave(t, ipc, SaveRequest{Latitude: 52.5, Longitude: 13.4, Label: "Home"})
 
 	// Leftovers a record can carry: the item token plus legacy quick fields.
-	ipc.HSet(settingsHash, "dashboard.saved-locations.0.quick-slot", "1")
-	ipc.HSet(settingsHash, "dashboard.saved-locations.0.quick-icon", "home")
+	if err := ipc.HSet(settingsHash, "dashboard.saved-locations.0.quick-slot", "1"); err != nil {
+		t.Fatalf("HSet: %v", err)
+	}
+	if err := ipc.HSet(settingsHash, "dashboard.saved-locations.0.quick-icon", "home"); err != nil {
+		t.Fatalf("HSet: %v", err)
+	}
 	items := `["view","destination:` + resp.UUID + `:home","theme"]`
-	ipc.HSet(settingsHash, shortcutItemsKey, items)
+	if err := ipc.HSet(settingsHash, shortcutItemsKey, items); err != nil {
+		t.Fatalf("HSet: %v", err)
+	}
 
 	if _, err := redis_ipc.CallMethod[IDRequest, EmptyResponse](ipc, Channel,
 		"destination.delete", IDRequest{ID: resp.ID}, 5*time.Second); err != nil {
@@ -170,12 +178,14 @@ func TestDeleteClearsWholeRecordAndPrunesItem(t *testing.T) {
 func TestTouchRequiresExistingRecord(t *testing.T) {
 	mr, ipc := startServer(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	t.Cleanup(func() { rdb.Close() })
+	t.Cleanup(func() { _ = rdb.Close() })
 
 	resp := callSave(t, ipc, SaveRequest{Latitude: 52.5, Longitude: 13.4, Label: "Home"})
 	// Pin the field so the update is observable without sleeping across the
 	// whole second the timestamp resolution covers.
-	ipc.HSet(settingsHash, "dashboard.saved-locations.0.last-used-at", "2020-01-01T00:00:00Z")
+	if err := ipc.HSet(settingsHash, "dashboard.saved-locations.0.last-used-at", "2020-01-01T00:00:00Z"); err != nil {
+		t.Fatalf("HSet: %v", err)
+	}
 
 	if _, err := redis_ipc.CallMethod[IDRequest, EmptyResponse](ipc, Channel,
 		"destination.touch", IDRequest{ID: resp.ID}, 5*time.Second); err != nil {
@@ -200,12 +210,12 @@ func TestTouchRequiresExistingRecord(t *testing.T) {
 func TestRawEnvelopeWireFormat(t *testing.T) {
 	mr, _ := startServer(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	t.Cleanup(func() { rdb.Close() })
+	t.Cleanup(func() { _ = rdb.Close() })
 	ctx := context.Background()
 
 	replyChannel := Channel + ":reply:wire-test"
 	sub := rdb.Subscribe(ctx, replyChannel)
-	t.Cleanup(func() { sub.Close() })
+	t.Cleanup(func() { _ = sub.Close() })
 	if _, err := sub.Receive(ctx); err != nil {
 		t.Fatalf("subscribe: %v", err)
 	}

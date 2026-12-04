@@ -22,7 +22,7 @@ func client(t *testing.T, addr string) *redis_ipc.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ipc.Close() })
+	t.Cleanup(func() { _ = ipc.Close() })
 	return ipc
 }
 func rpc[Q, R any](t *testing.T, ipc *redis_ipc.Client, method string, req Q) R {
